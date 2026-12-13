@@ -238,12 +238,16 @@ int SelectionDialog(const char* title, int nonSteamCount, const char** nonSteamL
 	// Clean up and return
 	TabData* final_tabdata = (TabData*)g_object_get_data(G_OBJECT(ok_button), "tabdata");
 	int final_selection = final_tabdata->selected_index;
+	int final_tab = final_tabdata->tab_index;
 	g_free(nonsteam_data);
 	g_free(mods_data);
 	g_free(steam_data);
 
-	if (final_tabdata->tab_index > 0) {
+	if (final_tab >= 1) {
 		final_selection += nonSteamCount;
+	}
+	if (final_tab >= 2) {
+		final_selection += modsCount;
 	}
 	return final_selection;
 }
