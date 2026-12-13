@@ -298,6 +298,25 @@ char*** callAPI(char* grid_types, char* grid_ids, char* mode)
 	return NULL;
 }
 
+// Create every missing directory in the path up to (not including) the last '/'
+static void mkdirParents(const char* filePath)
+{
+	char tmp[MAX_PATH];
+	strncpy(tmp, filePath, sizeof(tmp) - 1);
+	tmp[sizeof(tmp) - 1] = '\0';
+	char* slash = strrchr(tmp, '/');
+	if (slash == NULL) return;
+	*slash = '\0';
+	for (char* q = tmp + 1; *q; q++) {
+		if (*q == '/') {
+			*q = '\0';
+			mkdir(tmp, 0700);
+			*q = '/';
+		}
+	}
+	mkdir(tmp, 0700);
+}
+
 // Download an asset file
 char* downloadAssetFile(char* app_id, char* url, char* type, char* orientation, char* asset_hash, char* destinationDir, struct AppStruct* appData)
 {
@@ -372,7 +391,17 @@ char* downloadAssetFile(char* app_id, char* url, char* type, char* orientation, 
 		strcpy(outfilename_temp, outfilename);
 		strcat(outfilename_temp, "_temp");
 
+		mkdirParents(outfilename_temp);
 		fp = fopen(outfilename_temp, "wb");
+		if (fp == NULL) {
+			char errorMessage[MAX_PATH + 100];
+			snprintf(errorMessage, sizeof(errorMessage), "Could not open %s for writing", outfilename_temp);
+			logMessage(errorMessage, 84);
+			curl_easy_cleanup(curl);
+			free(outfilename_temp);
+			free(outfilename);
+			return NULL;
+		}
 		curl_easy_setopt(curl, CURLOPT_URL, url);
 		curl_easy_setopt(curl, CURLOPT_FAILONERROR, TRUE);
 		curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
@@ -538,6 +567,8 @@ char* getMostRecentUserEx(char* steamBaseDir, int failOnExit) {
 
 	char* tempSteamid = malloc(512);
 	char* steamid = malloc(512);
+	steamid[0] = '\0';
+	tempSteamid[0] = '\0';
 	char* steamConfigFile = malloc(MAX_PATH);
 	long long unsigned int latestTimestamp = 0;
 	strcpy(steamConfigFile, steamBaseDir);
@@ -660,11 +691,16 @@ char* getModsPath(const char* type) {
 
 	// Registry is one dir up from the steam directory
 	char* regFileLocation = getSteamBaseDir();
+	// Cut the path at the last "/steam", if any
 	char* regFileLocationTemp = regFileLocation;
-	while (*(regFileLocationTemp + 6) != '\x0') {
-		regFileLocationTemp = strstr_i(regFileLocationTemp, "/steam");
+	char* lastSteam = NULL;
+	while ((regFileLocationTemp = strstr_i(regFileLocationTemp, "/steam")) != NULL) {
+		lastSteam = regFileLocationTemp;
+		regFileLocationTemp++;
 	}
-	*regFileLocationTemp = '\x0';
+	if (lastSteam != NULL) {
+		*lastSteam = '\x0';
+	}
 	strcat(regFileLocation, "/registry.vdf");
 	fp_reg = fopen(regFileLocation, "r");
 
